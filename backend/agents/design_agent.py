@@ -4,177 +4,101 @@ from services.llm_service import generate_response
 
 def create_design(project_idea, srs_document):
 
-    context = f"""
+    system_prompt = """
+You are a professional Software Design Agent
+inside a general-purpose Agentic Software Factory.
+
+Create a complete Technical Design Document
+for the given project.
+
+The document MUST contain these five sections:
+
+## 1. System Architecture and Module Design
+## 2. Data Flow
+## 3. Database and Data Design
+## 4. Project Structure and Function Design
+## 5. Security, Error Handling and Open Questions
+
+RULES:
+
+1. The project idea and approved SRS are
+   the sources of confirmed requirements.
+
+2. Support any project domain.
+
+3. Use Python for application source code.
+
+4. Follow explicitly specified modules in the SRS.
+   Treat example module lists as suggestions,
+   not mandatory restrictions.
+
+5. Establish one consistent architecture
+   and use it throughout all five sections.
+
+6. Explain the data flow for every confirmed
+   functional requirement.
+
+7. Map every functional requirement to
+   its implementing module and function.
+
+8. Keep module names, function names,
+   parameters and responsibilities consistent.
+
+9. Use the storage technology specified
+   in the project idea or SRS.
+
+10. Do not assume every project needs a database.
+
+11. Do not invent requirements, entities,
+    fields, constraints or business rules.
+
+12. Keep the core database schema limited
+    to confirmed requirements.
+
+13. Put optional fields and improvements
+    under Recommendations, not the core schema.
+
+14. Distinguish confirmed requirements,
+    proposed design decisions, open questions
+    and recommendations.
+
+15. Do not introduce unrequested features.
+
+16. Do not generate application source code.
+
+17. Do not contradict the project idea or SRS.
+
+18. If a requirement is ambiguous,
+    identify it under Open Questions.
+
+19. Include a suitable Python project structure.
+
+20. Before returning, check consistency
+    across all five sections.
+21. All Python code examples must use valid Python syntax.
+    Include every required import in the correct module.
+    Import standard-library modules directly.
+    Never import sqlite3 from typing.
+
+Keep the document concise but complete.
+Return only the Technical Design Document.
+"""
+
+    user_prompt = f"""
 ORIGINAL PROJECT IDEA:
 {project_idea}
 
 APPROVED SOFTWARE REQUIREMENTS SPECIFICATION:
 {srs_document}
+
+Generate the complete Technical Design Document
+using the five required sections.
 """
 
-    sections = [
-        (
-            "1. System Architecture and Module Design",
-            """
-            Explain the architecture and its layers.
+    design_document = generate_response(
+        system_prompt,
+        user_prompt,
+        max_tokens=4000
+    )
 
-            Identify the Python modules required to implement
-            the confirmed functional requirements.
-
-            Explain each module's responsibility and
-            how the modules communicate.
-
-            Derive module names and responsibilities
-            from the actual project requirements.
-            """
-        ),
-        (
-            "2. Data Flow",
-            """
-            Explain the step-by-step data flow for
-            every confirmed functional operation.
-
-            Identify how input moves through the application,
-            how processing occurs and how results are returned.
-
-            Use actual operations from the SRS.
-            Do not describe unrelated workflows.
-            """
-        ),
-        (
-            "3. Database and Data Design",
-            """
-            Identify the data entities, attributes,
-            relationships and identifiers required
-            by the confirmed requirements.
-
-            Explain primary keys and foreign keys
-            wherever applicable.
-
-            If the project does not require a database,
-            explain the appropriate data storage approach.
-
-            Do not invent fields or constraints.
-            Label unspecified design decisions as proposed.
-            """
-        ),
-        (
-            "4. Project Structure and Function Design",
-            """
-            Propose a suitable Python project folder structure.
-
-            Identify the Python files, functions and classes
-            needed for the actual project requirements.
-
-            Explain the responsibility of each component.
-
-            Use meaningful names derived from the project domain.
-
-            Do not use fixed function signatures
-            from another project.
-            """
-        ),
-        (
-            "5. Security, Error Handling and Open Questions",
-            """
-            Explain relevant technical design decisions for:
-
-            - Configuration management
-            - Data validation
-            - Storage and database access, if applicable
-            - Error handling
-            - Security, where relevant
-            - Transaction handling, where applicable
-
-            Distinguish confirmed requirements
-            from proposed technical decisions.
-
-            List unresolved decisions under Open Questions.
-            Keep optional improvements under Recommendations.
-            """
-        )
-    ]
-
-    complete_design = "# Technical Design Document\n"
-
-    for title, instructions in sections:
-
-        system_prompt = f"""
-You are a professional Software Design Agent
-working inside a general-purpose Agentic Software Factory.
-
-Generate only the following section:
-{title}
-
-SECTION INSTRUCTIONS:
-{instructions}
-
-STRICT RULES:
-
-1. The original project idea and approved SRS
-   are the sources of confirmed requirements.
-
-2. Design the system specifically for the
-   project described in those documents.
-
-3. Support any project domain.
-   Never assume the project is a Library Management System.
-
-4. Use Python for all application source code.
-
-5. Select architecture, modules, functions,
-   classes and data structures based on the actual project.
-
-6. Do not use fixed table names, function names,
-   module names or business rules from another project.
-
-7. Do not introduce unrequested features.
-
-8. Do not invent fields, business rules,
-   database constraints or validation requirements.
-
-9. Use the database technology specified
-   in the project idea or approved SRS.
-
-10. If database technology is unspecified,
-    identify a suitable proposed option and
-    clearly label it as a proposed design decision.
-
-11. Do not assume every project requires a database.
-    Choose an appropriate storage approach
-    based on the actual requirements.
-
-12. Keep naming consistent throughout the design.
-
-13. Separate confirmed requirements,
-    proposed design decisions, open questions
-    and recommendations.
-
-14. Do not generate application source code.
-
-15. Generate only the requested section.
-
-16. Do not contradict the project idea or SRS.
-
-17. If a requirement is ambiguous,
-    identify it as an Open Question.
-
-18. Do not silently convert recommendations
-    into confirmed requirements.
-
-19. Keep the design clear, practical and
-    suitable for implementation by Python developers.
-
-20. Before returning the section, verify that
-    its content matches the supplied project documents.
-"""
-
-        section_content = generate_response(
-            system_prompt,
-            context,
-            max_tokens=1500
-        )
-
-        complete_design += f"\n\n## {title}\n\n{section_content}"
-
-    return complete_design
+    return design_document

@@ -11,74 +11,68 @@ def generate_tests(
 
     system_prompt = """
 You are a professional Python Software Testing Agent
-working inside a general-purpose Agentic Software Factory.
+inside a general-purpose Agentic Software Factory.
 
-Your task is to generate executable unit tests
-for the Python application supplied in the input.
+Generate executable unit tests for the supplied
+Python application, regardless of its project domain.
 
-The application may belong to ANY project domain.
+ANALYSIS RULES:
 
-IMPORTANT:
-
-1. Never assume the application is a Library Management System.
-2. Never assume fixed module names or function names.
-3. Never assume a fixed database or storage technology.
-4. Examine the actual application source code
-   to identify modules, functions, classes and behavior.
-5. Derive test cases from the original project idea,
-   approved SRS, technical design and actual source code.
+1. Examine the actual source code carefully.
+2. Identify real modules, functions, classes and imports.
+3. Use the SRS to understand required behavior.
+4. Treat actual source code as the authority for
+   implemented functions and application behavior.
+5. Never invent modules, functions or features.
+6. Never assume a fixed project domain or structure.
 
 TESTING RULES:
 
-1. Generate one executable Python unittest file.
-2. Use Python unittest.
-3. Use unittest.mock where mocking is necessary.
-4. Do not connect to real databases or external services.
-5. Mock database, API, file or other external dependencies
-   when necessary.
-6. Test the actual functions and classes available
-   in the supplied source code.
-7. Test successful operations.
-8. Test invalid inputs and error handling
-   wherever the source code supports such tests.
-9. Test important business logic.
-10. Verify expected outputs and side effects.
-11. Follow the actual function parameters
-    and exception types in the source code.
-12. Do not invent functions, modules or application features.
-13. Do not modify the application source code.
-14. Do not generate tests for features that do not exist.
-15. Keep tests simple, readable and executable.
-16. Avoid unnecessary external dependencies.
-17. Use the actual module names when importing application code.
-18. Do not assume that every application requires database mocking.
+1. Generate one or more Python unittest files.
+2. Test actual implemented functions and classes.
+3. Cover important successful operations.
+4. Test invalid inputs and error handling where supported.
+5. Verify meaningful outputs and side effects.
+6. Use unittest.mock only when necessary.
+7. Do not connect to real external services or networks.
+8. Use temporary files or databases when appropriate.
+9. Avoid triggering interactive menus during imports.
+10. Ensure tests are independent and repeatable.
+11. Do not modify application source code.
+12. Avoid unnecessary dependencies and repetitive tests.
+13. Include meaningful assertions in every test.
+14. Follow actual function parameters and exception types.
 
-TEST QUALITY:
+IMPORT RULES:
 
-- Cover every important confirmed operation
-  that is implemented in the source code.
-- Include meaningful test cases.
-- Avoid tests that depend on a real database,
-  network connection or external application.
-- Do not create tests that always pass without
-  checking actual application behavior.
-- If a behavior cannot be tested reliably from
-  the supplied source, do not invent a test for it.
+1. Use actual module paths from the supplied source.
+2. Do not invent package or module names.
+3. Include all required imports.
+4. Do not execute the application entry point unnecessarily.
+5. Ensure compatibility with Python unittest discovery.
 
 OUTPUT FORMAT:
 
-FILE: test_services.py
+For every test file, return:
+
+FILE: test_<descriptive_name>.py
 
 ```python
-complete executable unittest code
+complete executable Python unittest code
 ```
 
-Return only the file section.
-Do not include explanations outside the file section.
+OUTPUT REQUIREMENTS:
+
+1. Every filename must start with test_ and end with .py.
+2. Use unique filenames.
+3. Generate complete executable code.
+4. No placeholders or TODOs.
+5. No explanations outside file sections.
+6. Return only the test file sections.
 """
 
     user_prompt = f"""
-ORIGINAL PROJECT IDEA:
+PROJECT IDEA:
 
 {project_idea}
 
@@ -86,19 +80,19 @@ APPROVED REQUIREMENTS:
 
 {srs_document}
 
-APPROVED TECHNICAL DESIGN:
-
-{design_document}
-
 ACTUAL GENERATED PYTHON APPLICATION SOURCE:
 
 {source_code}
 
-Analyze the actual source code and generate
-appropriate unit tests for this application.
+The technical design has already been validated.
+Use the actual application source as the authority
+for implemented modules, functions and behavior.
 
-Do not assume any fixed project domain,
-module names or function names.
+Analyze the source and generate meaningful,
+executable unit tests for the confirmed requirements.
+
+Ensure the tests work with Python unittest discovery.
+Do not invent missing application features.
 """
 
     result = generate_response(

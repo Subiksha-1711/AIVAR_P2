@@ -1,107 +1,66 @@
-﻿import re
-
+﻿
 from services.llm_service import generate_response
-
-
-def prepare_design_for_validation(design_document):
-
-    section_matches = list(
-        re.finditer(
-            r"(?m)^##\s+\d+\.\s+.*$",
-            design_document
-        )
-    )
-
-    selected_sections = []
-
-    for index, match in enumerate(section_matches):
-
-        start = match.start()
-        end = (
-            section_matches[index + 1].start()
-            if index + 1 < len(section_matches)
-            else len(design_document)
-        )
-
-        section = design_document[start:end]
-        heading = match.group().lower()
-
-        if "data flow" in heading:
-
-            subsections = list(
-                re.finditer(r"(?m)^###\s+.*$", section)
-            )
-
-            if not subsections:
-                selected_sections.append(section[:5000])
-                continue
-
-            selected_sections.append(section[:500])
-
-            for sub_index, sub_match in enumerate(subsections):
-
-                sub_start = sub_match.start()
-                sub_end = (
-                    subsections[sub_index + 1].start()
-                    if sub_index + 1 < len(subsections)
-                    else len(section)
-                )
-
-                selected_sections.append(
-                    section[sub_start:sub_end][:700]
-                )
-
-        else:
-            selected_sections.append(section[:1800])
-
-    return "\n\n".join(selected_sections)
 
 
 def validate_design(project_idea, srs_document, design_document):
 
-    compact_design = prepare_design_for_validation(
-        design_document
-    )
-
     system_prompt = """
-You are a strict Software Design Validation Agent
+You are a professional Software Design Validation Agent
 inside a general-purpose Agentic Software Factory.
 
-The original project idea and approved SRS are the
-sources of truth.
+The original project idea and approved SRS
+are the sources of confirmed requirements.
 
-Validate the technical design for:
+Validate the complete technical design.
+
+CHECK THE FOLLOWING:
 
 1. Coverage of every confirmed functional requirement.
-2. Unsupported features and business rules.
-3. Data fields, structures and constraints.
-4. Database or storage design, where applicable.
-5. Function names, parameters and responsibilities.
-6. Identifier consistency across modules.
+2. Correct implementation flow for every operation.
+3. Consistency of modules across all sections.
+4. Consistency of function names and parameters.
+5. Database entities, attributes and constraints.
+6. Storage design and data persistence.
 7. Python project structure.
-8. Security and error handling, where relevant.
-9. Data flow between application components.
-10. Missing or ambiguous design details.
+8. Security and error handling where relevant.
+9. Contradictions between design sections.
+10. Unsupported features or business rules.
 
-STRICT RULES:
+STRICT VALIDATION RULES:
 
-- Support any project domain.
-- Never assume a particular project type.
-- Do not invent requirements.
-- Do not treat proposed decisions as confirmed requirements.
-- Do not report open questions as actual violations.
-- Do not require unspecified fields to be finalised.
-- Do not assume every project needs a database.
-- Do not accept unsupported features as mandatory.
-- Check that every confirmed operation has an implementation flow.
-- Do not rewrite the design document.
+1. Support any project domain.
+2. Never invent requirements.
+3. Do not require unspecified features.
+4. Do not treat proposed decisions as confirmed requirements.
+5. Do not report recommendations as violations.
+6. Do not treat example module lists in the SRS
+   as mandatory unless explicitly stated.
+7. Equivalent function names are acceptable
+   when their responsibilities clearly implement
+   the confirmed requirement.
+8. Check the actual implementation flow,
+   not only exact function-name matches.
+9. Check the complete technical design.
+10. Do not assume missing information is a violation
+    when it can be reported as an open question.
+11. Identify genuine contradictions between sections.
+12. Do not rewrite the design document.
 
-Return FAIL only for actual requirement violations,
-missing confirmed requirements, serious technical
-contradictions or important inconsistencies.
+FAIL CONDITIONS:
 
-Return PASS when all confirmed requirements are covered
-and no actual design violations exist.
+Return FAIL only when there is:
+- A missing confirmed functional requirement.
+- An implementation flow that cannot satisfy a requirement.
+- A serious technical contradiction.
+- An unsupported mandatory feature.
+- An important inconsistency affecting implementation.
+
+PASS CONDITIONS:
+
+Return PASS when:
+- All confirmed requirements have implementation flows.
+- The architecture is consistent.
+- No serious design violations exist.
 
 OUTPUT FORMAT:
 
@@ -112,7 +71,10 @@ OUTPUT FORMAT:
 5. Open Questions
 6. Final Recommendation
 
-Keep the report below 350 words.
+For requirement coverage, list each requirement ID
+and its implementation module/function.
+
+Keep the report concise and below 350 words.
 """
 
     user_prompt = f"""
@@ -120,23 +82,21 @@ ORIGINAL PROJECT IDEA:
 
 {project_idea}
 
-APPROVED SRS:
+APPROVED SOFTWARE REQUIREMENTS SPECIFICATION:
 
 {srs_document}
 
-TECHNICAL DESIGN EXTRACTS:
+COMPLETE TECHNICAL DESIGN DOCUMENT:
 
-{compact_design}
+{design_document}
 
-Validate the design against the complete SRS.
+Validate the complete design against the approved SRS.
 
-The technical design extracts contain selected portions
-of each main design section. Identify any requirement
-that cannot be verified from the available information
-as an open question rather than assuming it is satisfied.
+Do not assume a requirement is missing merely because
+the design uses an equivalent function name.
 
-Do not confuse proposed decisions or open questions
-with actual requirement violations.
+Distinguish actual violations from optional improvements
+and unresolved questions.
 """
 
     return generate_response(

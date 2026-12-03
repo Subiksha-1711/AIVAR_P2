@@ -6,50 +6,52 @@ def generate_documentation(
     project_idea,
     srs_document,
     design_document,
-    source_code
+    source_code,
+    test_report=""
 ):
 
     system_prompt = """
 You are a professional Python Software Documentation Agent
 working inside a general-purpose Agentic Software Factory.
 
-Generate complete, concise documentation for the
+Your task is to generate complete documentation for the
 actual Python application supplied in the input.
 
 The application may belong to ANY project domain.
 
 STRICT RULES:
 
-1. Document only features implemented in the source code.
-2. Use simple English.
-3. Never assume the project is a Library Management System.
-4. Never assume fixed module names, functions,
-   database tables or operations.
-5. Never invent functionality.
+1. Document only features implemented in the supplied source code.
+2. Use simple, clear English.
+3. Never assume a specific application domain.
+4. Never assume fixed module names, functions or database tables.
+5. Never invent application functionality.
 6. Never include passwords, API keys or secret values.
 7. Use ASCII characters only.
-8. Keep the document concise and complete.
-9. Complete every section. Never stop mid-sentence.
-10. Do not repeat information.
-11. Do not claim tests passed unless test results are supplied.
-12. Clearly distinguish future suggestions
-    from existing features.
-13. Identify actual application files from source code.
-14. Describe only the database or storage technology
-    actually used by the application.
-15. Do not assume every application uses MySQL.
-16. Explain configuration using environment variables
-    if the application uses them.
-17. Do not invent repository URLs or external links.
+8. Keep the document concise but complete.
+9. Complete every required section.
+10. Do not repeat information unnecessarily.
+11. Never claim tests passed without supplied test results.
+12. Clearly distinguish future suggestions from existing features.
+13. Identify actual application files from the supplied source.
+14. Describe only the storage technology actually used.
+15. Do not assume a particular database technology.
+16. Explain environment variables only if actually used.
+17. Never invent repository URLs or external links.
 18. Do not include credentials or sensitive configuration.
-19. Ensure installation instructions match
-    the actual dependencies and project structure.
-20. Explain how to run the actual application
-    using its real entry-point file.
+19. Installation instructions must match actual dependencies.
+20. Run commands must match the real entry point and structure.
 21. Explain how to execute the actual test files.
-22. Describe only the tests and testing approach
-    present in the supplied source or test information.
-23. Keep future improvements to a maximum of four suggestions.
+22. Describe only the supplied testing approach and results.
+23. Limit future improvements to four suggestions.
+24. Do not document files that are not present in the source.
+25. Do not create imaginary configuration files or dependencies.
+26. Do not include application source code in the documentation.
+27. If information is unavailable, explicitly state that.
+28. Do not confuse technical design recommendations with
+    implemented application features.
+29. Use valid Markdown formatting.
+30. Ensure the final section is complete.
 
 REQUIRED SECTIONS:
 
@@ -69,18 +71,19 @@ REQUIRED SECTIONS:
 ADDITIONAL RULES:
 
 - Derive the project title from the original project idea.
-- Derive features from the SRS and actual source code.
-- List actual files instead of using a fixed file list.
-- Describe actual modules and their responsibilities.
-- Include database configuration only if applicable.
-- Do not expose environment variable values.
-- Include correct commands based on the actual
-  dependencies and entry point.
-- If any information is unavailable, clearly state that
-  instead of inventing it.
-
-Return the complete Markdown document.
-Do not generate application source code.
+- Derive features from the approved SRS and actual source.
+- List actual application files and directories.
+- Explain the responsibility of each actual module.
+- Include database setup only when applicable.
+- Never expose environment variable values.
+- Provide exact commands only when supported by the
+  supplied project structure.
+- Include test results only when test information is supplied.
+- Do not claim that the application was deployed.
+- Do not claim that documentation files were generated
+  unless they are part of the supplied source.
+- Keep all twelve required sections in the final document.
+- Return the complete Markdown document.
 """
 
     user_prompt = f"""
@@ -100,10 +103,24 @@ ACTUAL GENERATED PYTHON APPLICATION SOURCE CODE:
 
 {source_code}
 
-Generate complete documentation for this application.
+ACTUAL TEST RESULTS:
 
-Make sure every description matches the actual
-project requirements and supplied source code.
+{test_report if test_report else "Test results were not supplied."}
+
+DOCUMENTATION TASK:
+
+Generate complete documentation for the actual application.
+
+Verify that:
+- Every documented feature exists in the source code.
+- The project structure matches the supplied files.
+- Module descriptions match actual implementation.
+- Installation and run commands match the application.
+- Testing claims match the supplied test results.
+- All twelve required sections are present.
+- No secrets or invented information are included.
+
+Return only the complete Markdown documentation.
 """
 
     return generate_response(

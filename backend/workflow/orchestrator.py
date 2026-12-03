@@ -2,7 +2,7 @@
 import re
 import subprocess
 import sys
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -21,8 +21,10 @@ from agents.documentation_agent import generate_documentation
 
 from tools.document_manager import save_document
 from tools.design_checker import check_design
-from tools.code_manager import save_generated_files
-
+from tools.code_manager import (
+    save_generated_files,
+    apply_debugged_files
+)
 
 OUTPUT_DIR = BASE_DIR / "outputs"
 PROJECT_DIR = OUTPUT_DIR / "generated_project"
@@ -95,6 +97,195 @@ def run_unit_tests():
     print(test_report)
 
     return result.returncode == 0, test_report
+
+def run_debugging_loop(
+    tests_passed,
+    test_report,
+    max_attempts=2
+):
+
+    repair_history = []
+
+    for attempt in range(1, max_attempts + 1):
+
+        if tests_passed:
+            return True, test_report, repair_history
+
+        print(
+            f"\nDebugging attempt {attempt}/{max_attempts}"
+        )
+
+        # STEP 1: Collect application source and test files.
+
+        source_code = collect_source_code(
+            include_tests=True
+        )
+
+        # STEP 2: Ask the Debugging Agent for corrections.
+
+        debugging_report = debug_code(
+            source_code,
+            test_report
+        )
+
+        save_document(
+            f"debugging_report_attempt_{attempt}.md",
+            debugging_report
+        )
+
+        print("\n========== DEBUGGING REPORT ==========\n")
+        print(debugging_report)
+
+        # STEP 3: Validate and apply corrections.
+
+        applied_files, backup_dir = apply_debugged_files(
+            debugging_report
+        )
+
+        if not applied_files:
+
+            print(
+                "\nNo corrections were applied. "
+                "Stopping the debugging process."
+            )
+
+            return False, test_report, repair_history
+
+        repair_history.append({
+            "attempt": attempt,
+            "files": applied_files,
+            "backup": str(backup_dir)
+        })
+
+        # STEP 4: Run tests again.
+
+        print("\nRunning unit tests after correction...\n")
+
+        tests_passed, test_report = run_unit_tests()
+
+        if tests_passed:
+
+            print(
+                "\nSUCCESS: All unit tests passed "
+                "after automatic correction."
+            )
+
+            return True, test_report, repair_history
+
+        print(
+            "\nSome tests are still failing."
+        )
+
+    print(
+        "\nMaximum debugging attempts reached."
+    )
+
+    return False, test_report, repair_history
+
+
+def save_test_files(test_code):
+
+    pattern = (
+        r"FILE:\s*([a-zA-Z0-9_./\\-]+\.py)"
+        r"\s*```python\s*(.*?)```"
+    )
+
+    matches = re.findall(
+        pattern,
+        test_code,
+        re.DOTALL
+    )
+
+    if not matches:
+        raise ValueError(
+            "Testing Agent did not generate valid Python test files."
+        )
+
+    validated_tests = []
+    seen_filenames = set()
+
+    # Validate every generated test before saving any file.
+
+    for filename, content in matches:
+
+        normalized_name = filename.replace("\\", "/")
+        relative_path = Path(normalized_name)
+        windows_path = PureWindowsPath(filename)
+
+        if (
+            relative_path.is_absolute()
+            or windows_path.is_absolute()
+            or windows_path.drive
+            or ".." in relative_path.parts
+        ):
+            raise ValueError(
+                f"Invalid test file path: {filename}"
+            )
+
+        if not relative_path.name.startswith("test_"):
+            raise ValueError(
+                f"Test filename must start with test_: {filename}"
+            )
+
+        if not content.strip():
+            raise ValueError(
+                f"Empty test file: {filename}"
+            )
+
+        if normalized_name.lower() in seen_filenames:
+            raise ValueError(
+                f"Duplicate test file: {filename}"
+            )
+
+        compile(content, normalized_name, "exec")
+
+        seen_filenames.add(normalized_name.lower())
+
+        validated_tests.append(
+            (relative_path, content)
+        )
+
+    # Save tests only after every file has passed validation.
+
+    saved_test_files = []
+
+    for relative_path, content in validated_tests:
+
+        test_path = PROJECT_DIR / relative_path
+
+        test_path.parent.mkdir(
+            parents=True,
+            exist_ok=True
+        )
+
+        # unittest discovery enters nested folders only when
+        # they are Python packages.
+        parent = test_path.parent
+
+        while parent != PROJECT_DIR and PROJECT_DIR in parent.parents:
+            init_file = parent / "__init__.py"
+
+            if not init_file.exists():
+                init_file.write_text("", encoding="utf-8")
+
+            parent = parent.parent
+
+        test_path.write_text(
+            content.strip() + "\n",
+            encoding="utf-8"
+        )
+
+        saved_name = relative_path.as_posix()
+        saved_test_files.append(saved_name)
+
+        print(f"Saved test: {saved_name}")
+
+    print(
+        f"\nTotal test files generated: {len(saved_test_files)}"
+    )
+
+    return saved_test_files
+
 
 
 def run_workflow(project_idea):
@@ -204,65 +395,45 @@ def run_workflow(project_idea):
         test_code
     )
 
-    test_match = re.search(
-        r"FILE:\s*(test_[a-zA-Z0-9_]+\.py)\s*```python\s*(.*?)```",
-        test_code,
-        re.DOTALL
-    )
-
-    if not test_match:
-        raise ValueError(
-            "Testing Agent did not generate a valid Python test file."
-        )
-
-    test_filename = test_match.group(1)
-    test_content = test_match.group(2).strip()
-
-    test_path = PROJECT_DIR / test_filename
-
-    test_path.write_text(
-        test_content + "\n",
-        encoding="utf-8"
-    )
-
-    test_files = [test_filename]
+    test_files = save_test_files(test_code)
 
     print("\nGenerated test files:", test_files)
 
     tests_passed, test_report = run_unit_tests()
 
-    # STEP 6: Debugging, if tests fail
+   
+    # STEP 6: Automatic Debugging and Retesting
 
     if not tests_passed:
 
-        print("\n[6/7] Running Debugging Agent...\n")
+        print("\n[6/7] Starting Automatic Debugging...\n")
 
-        source_code = collect_source_code(
-            include_tests=True
+        tests_passed, test_report, repair_history = (
+            run_debugging_loop(
+                tests_passed,
+                test_report,
+                max_attempts=2
+            )
         )
 
-        debugging_report = debug_code(
-            source_code,
-            test_report
-        )
+        if not tests_passed:
 
-        save_document(
-            "debugging_report.md",
-            debugging_report
-        )
+            print(
+                "\nWorkflow stopped because tests "
+                "could not be passed after debugging."
+            )
 
-        print("\n========== DEBUGGING REPORT ==========\n")
-        print(debugging_report)
-
-        print("\nWorkflow stopped because some tests failed.")
-
-        return {
-            "success": False,
-            "stage": "testing",
-            "debugging_report": debugging_report
-        }
+            return {
+                "success": False,
+                "stage": "testing",
+                "test_report": test_report,
+                "repair_history": repair_history
+            }
 
     print("\nAll generated unit tests passed.")
+
+
+
 
     # STEP 7: Documentation
 
@@ -273,11 +444,12 @@ def run_workflow(project_idea):
     )
 
     documentation = generate_documentation(
-        project_idea,
-        srs_document,
-        design_document,
-        source_code
-    )
+    project_idea,
+    srs_document,
+    design_document,
+    source_code,
+    test_report
+)
 
     save_document(
         "project_documentation.md",
@@ -382,30 +554,23 @@ def resume_workflow(project_idea):
     tests_passed, test_report = run_unit_tests()
 
     if not tests_passed:
+        print("\nStarting Automatic Debugging...\n")
 
-        print("\nRunning Debugging Agent...\n")
-
-        source_code = collect_source_code(
-            include_tests=True
+        tests_passed, test_report, repair_history = (
+        run_debugging_loop(
+            tests_passed,
+            test_report,
+            max_attempts=2
         )
+    )
 
-        debugging_report = debug_code(
-            source_code,
-            test_report
-        )
-
-        save_document(
-            "debugging_report.md",
-            debugging_report
-        )
-
-        print("\n========== DEBUGGING REPORT ==========\n")
-        print(debugging_report)
+    if not tests_passed:
 
         return {
             "success": False,
             "stage": "testing",
-            "debugging_report": debugging_report
+            "test_report": test_report,
+            "repair_history": repair_history
         }
 
     print("\nAll unit tests passed.")
@@ -419,11 +584,12 @@ def resume_workflow(project_idea):
     )
 
     documentation = generate_documentation(
-        project_idea,
-        srs_document,
-        design_document,
-        source_code
-    )
+    project_idea,
+    srs_document,
+    design_document,
+    source_code,
+    test_report
+)
 
     save_document(
         "project_documentation.md",
@@ -531,61 +697,37 @@ def continue_after_validation(project_idea):
         test_code
     )
 
-    test_match = re.search(
-        r"FILE:\s*(test_[a-zA-Z0-9_]+\.py)\s*```python\s*(.*?)```",
-        test_code,
-        re.DOTALL
-    )
+    test_files = save_test_files(test_code)
 
-    if not test_match:
-        raise ValueError(
-            "Testing Agent did not generate a valid Python test file."
-        )
-
-    test_filename = test_match.group(1)
-    test_content = test_match.group(2).strip()
-
-    test_path = PROJECT_DIR / test_filename
-
-    test_path.write_text(
-        test_content + "\n",
-        encoding="utf-8"
-    )
-
-    print("\nGenerated test file:", test_filename)
+    print("\nGenerated test files:", test_files)
 
     tests_passed, test_report = run_unit_tests()
 
-    # STEP 3: Debugging, if tests fail
+    
+    # STEP 3: Automatic Debugging and Retesting
 
     if not tests_passed:
 
-        print("\n[3/4] Running Debugging Agent...\n")
+        print("\n[3/4] Starting Automatic Debugging...\n")
 
-        source_code = collect_source_code(
-            include_tests=True
+        tests_passed, test_report, repair_history = (
+            run_debugging_loop(
+                tests_passed,
+                test_report,
+                max_attempts=2
+            )
         )
 
-        debugging_report = debug_code(
-            source_code,
-            test_report
-        )
+        if not tests_passed:
 
-        save_document(
-            "debugging_report.md",
-            debugging_report
-        )
+            return {
+                "success": False,
+                "stage": "testing",
+                "test_report": test_report,
+                "repair_history": repair_history
+            }
 
-        print("\n========== DEBUGGING REPORT ==========\n")
-        print(debugging_report)
 
-        return {
-            "success": False,
-            "stage": "testing",
-            "debugging_report": debugging_report
-        }
-
-    print("\nAll generated unit tests passed.")
 
     # STEP 4: Documentation
 
@@ -596,11 +738,12 @@ def continue_after_validation(project_idea):
     )
 
     documentation = generate_documentation(
-        project_idea,
-        srs_document,
-        design_document,
-        source_code
-    )
+    project_idea,
+    srs_document,
+    design_document,
+    source_code,
+    test_report
+)
 
     save_document(
         "project_documentation.md",
@@ -615,5 +758,5 @@ def continue_after_validation(project_idea):
         "success": True,
         "stage": "completed",
         "generated_files": saved_files,
-        "test_files": [test_filename]
+        "test_files": test_files
     }

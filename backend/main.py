@@ -100,15 +100,19 @@ def resume_existing_workflow(request: ProjectRequest):
         )
 
 
-# 4. List generated Python files
+# 4. List all generated Python files
 
 @app.get("/files")
 def list_generated_files():
 
+    if not PROJECT_DIR.is_dir():
+        return {"files": []}
+
     files = sorted(
-        file.name
-        for file in PROJECT_DIR.glob("*.py")
+        file.relative_to(PROJECT_DIR).as_posix()
+        for file in PROJECT_DIR.rglob("*.py")
         if file.is_file()
+        and "__pycache__" not in file.parts
     )
 
     return {
@@ -118,19 +122,31 @@ def list_generated_files():
 
 # 5. Read a generated Python file
 
-@app.get("/files/{filename}")
+@app.get("/files/{filename:path}")
 def read_generated_file(filename: str):
 
+    relative_path = Path(filename)
+
     if (
-        Path(filename).name != filename
+        relative_path.is_absolute()
+        or ".." in relative_path.parts
         or not filename.endswith(".py")
+        or "__pycache__" in relative_path.parts
     ):
         raise HTTPException(
             status_code=400,
             detail="Invalid filename."
         )
 
-    file_path = PROJECT_DIR / filename
+    file_path = (PROJECT_DIR / relative_path).resolve()
+
+    try:
+        file_path.relative_to(PROJECT_DIR.resolve())
+    except ValueError:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid file path."
+        )
 
     if not file_path.is_file():
         raise HTTPException(
@@ -139,7 +155,7 @@ def read_generated_file(filename: str):
         )
 
     return {
-        "filename": filename,
+        "filename": relative_path.as_posix(),
         "content": file_path.read_text(encoding="utf-8")
     }
 
